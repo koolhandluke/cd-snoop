@@ -1,0 +1,42 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "cd-snoop.fullname" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "cd-snoop.labels" . | nindent 4 }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- include "cd-snoop.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "cd-snoop.selectorLabels" . | nindent 8 }}
+      annotations:
+        # Restart on config changes.
+        checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
+    spec:
+      serviceAccountName: {{ include "cd-snoop.serviceAccountName" . }}
+      containers:
+        - name: cd-snoop
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          volumeMounts:
+            - name: config
+              mountPath: /etc/cd-snoop/config.yaml
+              subPath: config.yaml
+              readOnly: true
+            - name: kubeconfigs
+              mountPath: /etc/cd-snoop/kubeconfigs
+              readOnly: true
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+      volumes:
+        - name: config
+          configMap:
+            name: {{ include "cd-snoop.fullname" . }}
+        - name: kubeconfigs
+          secret:
+            secretName: {{ .Values.kubeconfigs.secretName }}

@@ -1,0 +1,68 @@
+image:
+  repository: ghcr.io/koolhandluke/cd-snoop
+  tag: latest
+  pullPolicy: IfNotPresent
+
+# clusters.kubeconfigDirectory is always /etc/cd-snoop/kubeconfigs (the Secret mount path).
+clusters:
+  rescanInterval: 10m
+  identities: {}
+  # cd-management:
+  #   aliases: [management]
+  #   independentAccess: true
+
+# At least one source is required.
+sources: []
+# - name: spinnaker
+#   cluster: cd-management
+#   namespace: spinnaker
+#   selector: app=spin-clouddriver
+#   parser: spinnaker      # spinnaker | argocd
+#   containers: []         # empty = all running containers
+
+watcher:
+  syncTimeout: 30s
+  retryMin: 1s
+  retryMax: 30s
+  maxStreams: 100
+  maxLineBytes: 65536
+  replayLimit: 4096
+  initialTailLines: 100
+
+controller:
+  workers: 10
+  queueSize: 1000
+  investigationTimeout: 1m
+  correlationWindow: 1m
+  incidentRetention: 30m
+
+parsing:
+  maxStreams: 1000
+  maxBytes: 65536
+  maxLines: 64
+  idleTimeout: 2s
+
+# Detection rules inlined into config. Use matchAll and/or matchAny (case-insensitive substrings).
+rules: []
+# - name: example-rule
+#   category: deployment
+#   workflow: investigate
+#   matchAll: []
+#   matchAny: []
+
+# Name of an existing Secret whose keys are kubeconfig files (one per canonical cluster ID).
+# The Secret must exist before helm install. Keys must be named <canonical-id>.yaml|.yml|.conf.
+kubeconfigs:
+  secretName: ""
+
+serviceAccount:
+  create: true
+  name: ""
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 64Mi
+  limits:
+    cpu: 200m
+    memory: 128Mi

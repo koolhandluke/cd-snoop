@@ -1,0 +1,37 @@
+# Mount one self-contained kubeconfig per canonical cluster ID from Secrets.
+clusters:
+  kubeconfigDirectory: /etc/cd-snoop/kubeconfigs
+  rescanInterval: 10m
+  identities:
+    cd-management:
+      aliases: [management]
+      independentAccess: true
+    target:
+      aliases: [spinnaker-target-account, "https://target.example.invalid:6443"]
+      independentAccess: true
+sources:
+  - name: spinnaker
+    cluster: cd-management
+    namespace: spinnaker
+    selector: app=spin-clouddriver
+    parser: spinnaker
+  - name: argocd
+    cluster: cd-management
+    namespace: argocd
+    selector: app.kubernetes.io/name=argocd-application-controller
+    parser: argocd
+watcher:
+  syncTimeout: 30s
+  retryMin: 1s
+  retryMax: 30s
+  maxStreams: 100
+  maxLineBytes: 65536
+  replayLimit: 4096
+  initialTailLines: 100
+# Relative to this configuration file; mount both files from a ConfigMap.
+rulesFile: rules.yaml
+parsing:
+  maxStreams: 1000
+  maxBytes: 65536
+  maxLines: 64
+  idleTimeout: 2s

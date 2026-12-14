@@ -1,0 +1,18 @@
+# Case-insensitive literal substrings, not regular expressions. All matchAll
+# entries and at least one matchAny entry must match the assembled message.
+rules:
+  - name: openapi-connectivity
+    matchAll: ["/openapi/"]
+    matchAny: ["connection reset", "unexpected EOF", "timeout", "deadline exceeded"]
+    category: network-connectivity
+    workflow: cluster-connectivity
+  - name: kubernetes-connectivity
+    matchAll: ["kubernetes"]
+    matchAny: ["connection refused", "TLS handshake timeout", "i/o timeout"]
+    category: network-connectivity
+    workflow: cluster-connectivity
+  - name: rancher-connectivity
+    matchAll: ["rancher"]
+    matchAny: ["connection reset", "unexpected EOF", "timeout", "502", "504"]
+    category: network-connectivity
+    workflow: rancher-connectivity

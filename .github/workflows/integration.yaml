@@ -1,0 +1,99 @@
+name: Integration Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch: {}
+
+jobs:
+  integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      # Two clusters: monitor-cluster runs cd-snoop; target-cluster is the CD platform cluster.
+      - name: Create monitor-cluster
+        uses: helm/kind-action@v1
+        with:
+          cluster_name: monitor-cluster
+
+      - name: Create target-cluster
+        uses: helm/kind-action@v1
+        with:
+          cluster_name: target-cluster
+
+      - name: Build cd-snoop image
+        run: docker build -t cd-snoop:integration .
+
+      - name: Load image into monitor-cluster
+        run: kind load docker-image cd-snoop:integration --name monitor-cluster
+
+      # Kubeconfigs are credentials — mount as a Secret, not a ConfigMap.
+      - name: Create kubeconfig Secret for target-cluster
+        run: |
+          kind get kubeconfig --name target-cluster > /tmp/target.yaml
+
+          # Replace 127.0.0.1:<mapped-port> with the container's Docker-internal IP:6443
+          # so the address is reachable from inside a pod on monitor-cluster.
+          TARGET_IP=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' target-cluster-control-plane)
+          TARGET_PORT=$(docker inspect -f '{{(index (index .NetworkSettings.Ports "6443/tcp") 0).HostPort}}' target-cluster-control-plane)
+          sed -i "s|https://127.0.0.1:${TARGET_PORT}|https://${TARGET_IP}:6443|g" /tmp/target.yaml
+
+          kubectl create namespace cd-snoop --context kind-monitor-cluster
+          kubectl create secret generic kubeconfigs \
+            --from-file=target.yaml=/tmp/target.yaml \
+            -n cd-snoop --context kind-monitor-cluster
+
+      - name: Deploy via Helm
+        run: |
+          helm upgrade --install cd-snoop chart/cd-snoop \
+            --namespace cd-snoop --kube-context kind-monitor-cluster \
+            --set image.repository=cd-snoop \
+            --set image.tag=integration \
+            --set image.pullPolicy=Never \
+            --set kubeconfigs.secretName=kubeconfigs \
+            --set clusters.identities.target.aliases="{target}" \
+            --set clusters.identities.target.independentAccess=true \
+            --set "sources[0].name=test-source" \
+            --set "sources[0].cluster=target" \
+            --set "sources[0].namespace=default" \
+            --set "sources[0].selector=app=test" \
+            --set "sources[0].parser=argocd" \
+            --wait --timeout 120s
+
+      - name: Wait for cd-snoop pod
+        run: |
+          kubectl rollout status deployment/cd-snoop \
+            -n cd-snoop --context kind-monitor-cluster --timeout=60s
+
+      - name: Show cd-snoop logs
+        if: always()
+        run: |
+          kubectl logs -l app.kubernetes.io/name=cd-snoop \
+            -n cd-snoop --context kind-monitor-cluster --tail=50 || true
+
+      # TODO: uncomment once test/integration/ exists (see specs/TESTING.md)
+      # - name: Run integration tests
+      #   run: go test ./test/integration/... -tags=integration -v -timeout 20m
+      #   env:
+      #     MONITOR_CONTEXT: kind-monitor-cluster
+      #     TARGET_CONTEXT: kind-target-cluster
+      #     MONITOR_NAMESPACE: cd-snoop
+
+      - name: Collect logs on failure
+        if: failure()
+        run: |
+          echo "=== cd-snoop logs ==="
+          kubectl logs -l app.kubernetes.io/name=cd-snoop \
+            -n cd-snoop --context kind-monitor-cluster --tail=200 || true
+          echo ""
+          echo "=== pod status ==="
+          kubectl describe pods -l app.kubernetes.io/name=cd-snoop \
+            -n cd-snoop --context kind-monitor-cluster || true

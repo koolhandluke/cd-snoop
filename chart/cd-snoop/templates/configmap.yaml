@@ -1,0 +1,41 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "cd-snoop.fullname" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "cd-snoop.labels" . | nindent 4 }}
+data:
+  config.yaml: |
+    clusters:
+      kubeconfigDirectory: /etc/cd-snoop/kubeconfigs
+      rescanInterval: {{ .Values.clusters.rescanInterval }}
+      {{- if .Values.clusters.identities }}
+      identities:
+        {{- toYaml .Values.clusters.identities | nindent 8 }}
+      {{- end }}
+    sources:
+      {{- toYaml .Values.sources | nindent 6 }}
+    watcher:
+      syncTimeout: {{ .Values.watcher.syncTimeout }}
+      retryMin: {{ .Values.watcher.retryMin }}
+      retryMax: {{ .Values.watcher.retryMax }}
+      maxStreams: {{ .Values.watcher.maxStreams }}
+      maxLineBytes: {{ .Values.watcher.maxLineBytes }}
+      replayLimit: {{ .Values.watcher.replayLimit }}
+      initialTailLines: {{ .Values.watcher.initialTailLines }}
+    controller:
+      workers: {{ .Values.controller.workers }}
+      queueSize: {{ .Values.controller.queueSize }}
+      investigationTimeout: {{ .Values.controller.investigationTimeout }}
+      correlationWindow: {{ .Values.controller.correlationWindow }}
+      incidentRetention: {{ .Values.controller.incidentRetention }}
+    parsing:
+      maxStreams: {{ .Values.parsing.maxStreams }}
+      maxBytes: {{ .Values.parsing.maxBytes }}
+      maxLines: {{ .Values.parsing.maxLines }}
+      idleTimeout: {{ .Values.parsing.idleTimeout }}
+    {{- if .Values.rules }}
+    rules:
+      {{- toYaml .Values.rules | nindent 6 }}
+    {{- end }}
