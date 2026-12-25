@@ -1,7 +1,7 @@
 # Inherit corporate package mirrors from TOOLS_BASE for approved builds.
 ARG TOOLS_BASE=alpine:3.23
 FROM ${TOOLS_BASE}
-RUN apk --no-cache add ca-certificates curl bind-tools mtr iproute2 iproute2-ss iproute2-tc openssl jq ethtool conntrack-tools iputils tcpdump \
+RUN apk --no-cache upgrade && apk --no-cache add ca-certificates curl bind-tools mtr iproute2 iproute2-ss iproute2-tc openssl jq ethtool conntrack-tools iputils tcpdump \
     && addgroup -g 10001 snoop \
     && adduser -D -u 10001 -G snoop snoop
 COPY images/network-tools/test.sh /usr/local/bin/test-tools

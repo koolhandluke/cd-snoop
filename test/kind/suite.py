@@ -145,14 +145,14 @@ class Harness:
                     {'source.yaml':(self.private/'monitor-internal.yaml').read_bytes(),'target.yaml':(self.private/'target-internal.yaml').read_bytes()})
         self.apply('monitor',{'apiVersion':'v1','kind':'Pod','metadata':{'name':'fault','namespace':'cd-test','labels':{'app':'fault'}},
             'spec':{'automountServiceAccountToken':False,'terminationGracePeriodSeconds':5,'securityContext':{'runAsUser':0},
-             'containers':[{'name':'fault','image':TOOLS,'imagePullPolicy':'Never','command':['/bin/sh','-c','while [ ! -x /tmp/fixture ]; do sleep 1; done; exec /tmp/fixture -dir /secrets'],
+             'containers':[{'name':'fault','image':TOOLS,'imagePullPolicy':'Never','command':['/bin/sh','-c','while [ ! -f /tmp/fixture-ready ]; do sleep 1; done; exec /tmp/fixture -dir /secrets'],
               'securityContext':{'allowPrivilegeEscalation':False,'capabilities':{'drop':['ALL'],'add':['NET_ADMIN']}},
-              'resources':{'requests':{'cpu':'50m','memory':'64Mi'},'limits':{'cpu':'1','memory':'256Mi'}},
+              'resources':{'requests':{'cpu':'50m','memory':'64Mi'},'limits':{'cpu':'1','memory':'512Mi'}},
               'readinessProbe':{'tcpSocket':{'port':8080},'periodSeconds':1},
               'volumeMounts':[{'name':'private','mountPath':'/secrets','readOnly':True},{'name':'tmp','mountPath':'/tmp'}]}],
              'volumes':[{'name':'private','secret':{'secretName':'fault-secrets','defaultMode':256}},{'name':'tmp','emptyDir':{}}]}})
         self.k('monitor','wait','pod/fault','-n','cd-test','--for=jsonpath={.status.phase}=Running','--timeout=90s',timeout=100)
-        self.k('monitor','cp','--no-preserve',str(self.directory/'fixture-linux'),'cd-test/fault:/tmp/fixture',timeout=90)
+        self.install_fixture()
         self.k('monitor','wait','pod/fault','-n','cd-test','--for=condition=Ready','--timeout=90s',timeout=100)
         self.apply('monitor',{'apiVersion':'v1','kind':'Service','metadata':{'name':'fault','namespace':'cd-test'},'spec':{'type':'NodePort','selector':{'app':'fault'},'ports':[{'port':8443,'targetPort':8443,'nodePort':30443}]}})
         self.connect()
@@ -166,6 +166,13 @@ class Harness:
              '--set','collector.image.tag='+TOOLS.rsplit(':',1)[1],'--set','collector.image.pullPolicy=Never','--wait','--timeout','120s'],timeout=140)
         self.apply('target',self.emitter('fake-agent','agent'))
         self.k('target','wait','pod/fake-agent','-n','cd-test','--for=condition=Ready','--timeout=60s',timeout=70)
+
+    def install_fixture(self):
+        self.k('monitor','cp','--no-preserve',str(self.directory/'fixture-linux'),'cd-test/fault:/tmp/fixture-upload',timeout=90)
+        # Publish only after tar has closed the complete executable. Starting it
+        # while kubectl cp is writing can terminate the copy on fast runners.
+        self.k('monitor','exec','-n','cd-test','fault','--','mv','/tmp/fixture-upload','/tmp/fixture',timeout=30)
+        self.k('monitor','exec','-n','cd-test','fault','--','touch','/tmp/fixture-ready',timeout=30)
 
     def start_forward(self):
         with socket.socket() as sock:

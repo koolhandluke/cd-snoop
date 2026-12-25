@@ -12,7 +12,7 @@ COPY internal ./internal
 RUN CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build -trimpath -ldflags='-s -w' -o /cd-snoop ./cmd/monitor
 
 FROM ${RUNTIME_BASE}
-RUN apk --no-cache add ca-certificates \
+RUN apk --no-cache upgrade && apk --no-cache add ca-certificates \
     && addgroup -g 10001 snoop \
     && adduser -D -u 10001 -G snoop snoop
 COPY --from=builder /cd-snoop /usr/local/bin/cd-snoop

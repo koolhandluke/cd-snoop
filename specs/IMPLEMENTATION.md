@@ -225,3 +225,9 @@ Passed final `make test-race build lint check-config chart-test`, all fixture ra
 | 5 Reporting/images/Helm | Implemented; native ARM64 image builds and Helm/controller/collector execution validated; production scans/signing/base approvals remain release acceptance |
 | 6 KIND/fault injection/CI | Full 22-case local fresh lifecycle passed; existing GHA wired to it, remote AMD64 run pending push |
 | 7 Production preparation | Pending: approved bases, private release setup, security/signing execution, optional real CD/Rancher and required pre-production EKS validation |
+
+### First remote CI verification (2026-12-26)
+
+Committed and pushed the implementation as `0134c16`. The remote CI Go build/lint/configuration, complete race suite and Helm validation passed. Image CI found nine fixable HIGH BusyBox findings inherited from the Alpine base; both Dockerfiles now upgrade installed base packages before adding tools. Image matrix jobs now finish independently so both scan results remain visible.
+
+The first Linux AMD64 KIND run failed during fixture binary transfer (remote tar exit 137), before acceptance scenarios started. The fixture previously could execute a partially copied binary. Transfer now uses a staging filename, then atomic rename and an explicit ready marker after successful completion; a regression test verifies interrupted transfers cannot release the fixture. The isolated test fixture memory limit is 512Mi to allow headroom for its API proxies and transfer. Eight local harness tests pass. Remote reruns are required to verify the complete correction; no scanner thresholds or acceptance assertions were relaxed.

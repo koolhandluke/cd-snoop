@@ -23,6 +23,23 @@ class SafetyTests(unittest.TestCase):
         self.assertEqual(args[:3],['kubectl','--kubeconfig',Path('/test-private/target.yaml')])
         self.assertNotIn('config use-context',str(args))
 
+    def test_fixture_is_published_only_after_copy_completes(self):
+        from unittest.mock import MagicMock
+        h=suite.Harness.__new__(suite.Harness)
+        h.directory=Path('/test-run')
+        h.k=MagicMock()
+        h.install_fixture()
+        commands=[call.args for call in h.k.call_args_list]
+        self.assertEqual(commands[0][1:3],('cp','--no-preserve'))
+        self.assertEqual(commands[0][-1],'cd-test/fault:/tmp/fixture-upload')
+        self.assertEqual(commands[1][-3:],('mv','/tmp/fixture-upload','/tmp/fixture'))
+        self.assertEqual(commands[2][-2:],('touch','/tmp/fixture-ready'))
+        h.k.reset_mock()
+        h.k.side_effect=RuntimeError('copy interrupted')
+        with self.assertRaises(RuntimeError):
+            h.install_fixture()
+        self.assertEqual(h.k.call_count,1)
+
     def test_cleanup_refuses_unowned_state(self):
         with tempfile.TemporaryDirectory() as tmp:
             active=Path(tmp)/'active.json'
