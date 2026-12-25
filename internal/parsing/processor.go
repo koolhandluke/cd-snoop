@@ -183,6 +183,16 @@ func (p *Processor) publish(v *pending, final bool) {
 			}
 			if endpoint != "" {
 				endpointTarget, ok := p.resolve(endpoint)
+				if !ok {
+					for _, path := range []string{"/openapi/", "/readyz", "/version", "/apis/", "/api/"} {
+						if i := strings.Index(endpoint, path); i > 0 {
+							endpointTarget, ok = p.resolve(endpoint[:i])
+							if ok {
+								break
+							}
+						}
+					}
+				}
 				if ok {
 					if target != "" && target != endpointTarget {
 						target = ""

@@ -1,25 +1,25 @@
+# controller | collector | combined
+mode: controller
 image:
   repository: ghcr.io/koolhandluke/cd-snoop
-  tag: latest
+  tag: "0.1.0"
+  digest: ""
   pullPolicy: IfNotPresent
-
-# clusters.kubeconfigDirectory is always /etc/cd-snoop/kubeconfigs (the Secret mount path).
+collector:
+  image:
+    repository: ghcr.io/koolhandluke/cd-snoop-network-tools
+    tag: "0.1.0"
+    digest: ""
+    pullPolicy: IfNotPresent
+  resources:
+    requests: {cpu: 25m, memory: 64Mi}
+    limits: {cpu: 250m, memory: 128Mi}
+requireImageDigests: false
+imagePullSecrets: []
 clusters:
   rescanInterval: 10m
   identities: {}
-  # cd-management:
-  #   aliases: [management]
-  #   independentAccess: true
-
-# At least one source is required.
 sources: []
-# - name: spinnaker
-#   cluster: cd-management
-#   namespace: spinnaker
-#   selector: app=spin-clouddriver
-#   parser: spinnaker      # spinnaker | argocd
-#   containers: []         # empty = all running containers
-
 watcher:
   syncTimeout: 30s
   retryMin: 1s
@@ -28,41 +28,52 @@ watcher:
   maxLineBytes: 65536
   replayLimit: 4096
   initialTailLines: 100
-
 controller:
   workers: 10
   queueSize: 1000
   investigationTimeout: 1m
   correlationWindow: 1m
   incidentRetention: 30m
-
+  maxIncidents: 1000
+  maxObservations: 128
+  maxEvidenceBytes: 65536
 parsing:
   maxStreams: 1000
   maxBytes: 65536
   maxLines: 64
   idleTimeout: 2s
-
-# Detection rules inlined into config. Use matchAll and/or matchAny (case-insensitive substrings).
+diagnostics:
+  namespace: "" # defaults to release namespace
+  podSelector: app=cd-snoop-network-tools
+  container: network-tools
+  commandTimeout: 20s
+  checkWorkers: 4
+  maxOutputBytes: 16384
+  maxResponseBytes: 33554432
+  rancher: {}
 rules: []
-# - name: example-rule
-#   category: deployment
-#   workflow: investigate
-#   matchAll: []
-#   matchAny: []
-
-# Name of an existing Secret whose keys are kubeconfig files (one per canonical cluster ID).
-# The Secret must exist before helm install. Keys must be named <canonical-id>.yaml|.yml|.conf.
 kubeconfigs:
   secretName: ""
-
+reporting:
+  json: {enabled: true}
+  slack: {enabled: false}
+  prometheus: {enabled: true, listenAddress: "0.0.0.0:9090"}
+  queueSize: 64
+  maxReportBytes: 65536
+  deliveryTimeout: 10s
+slackSecret:
+  name: ""
+  key: webhook
 serviceAccount:
   create: true
   name: ""
-
+rbac:
+  create: true
+  sourceNamespaces: []
+  # Existing namespaces in this cluster; bind credentials used by kubeconfigs.
+  evidenceNamespaces: []
+  subjects: [] # defaults to controller SA; remote installs must supply subjects
+  apiProbes: false # optional ClusterRole for non-resource API endpoints
 resources:
-  requests:
-    cpu: 50m
-    memory: 64Mi
-  limits:
-    cpu: 200m
-    memory: 128Mi
+  requests: {cpu: 100m, memory: 128Mi}
+  limits: {cpu: "1", memory: 512Mi}

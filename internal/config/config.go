@@ -6,8 +6,10 @@ import (
 	"cd-snoop/internal/matcher"
 	"encoding/json"
 	"fmt"
+	"net"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"time"
 
@@ -32,13 +34,53 @@ func (d *Duration) UnmarshalJSON(b []byte) error {
 func (d Duration) Value() time.Duration { return time.Duration(d) }
 
 type Config struct {
-	Controller Controller     `json:"controller"`
-	Clusters   Clusters       `json:"clusters"`
-	Sources    []Source       `json:"sources"`
-	Watcher    Watcher        `json:"watcher"`
-	Rules      []matcher.Rule `json:"rules"`
-	RulesFile  string         `json:"rulesFile"`
-	Parsing    Parsing        `json:"parsing"`
+	Controller  Controller     `json:"controller"`
+	Clusters    Clusters       `json:"clusters"`
+	Sources     []Source       `json:"sources"`
+	Watcher     Watcher        `json:"watcher"`
+	Rules       []matcher.Rule `json:"rules"`
+	RulesFile   string         `json:"rulesFile"`
+	Parsing     Parsing        `json:"parsing"`
+	Diagnostics Diagnostics    `json:"diagnostics"`
+	Reporting   Reporting      `json:"reporting"`
+}
+type Toggle struct {
+	Enabled bool `json:"enabled"`
+}
+type Slack struct {
+	Enabled     bool   `json:"enabled"`
+	WebhookFile string `json:"webhookFile"`
+}
+type Prometheus struct {
+	Enabled       bool   `json:"enabled"`
+	ListenAddress string `json:"listenAddress"`
+}
+type Reporting struct {
+	JSON            Toggle     `json:"json"`
+	Slack           Slack      `json:"slack"`
+	Prometheus      Prometheus `json:"prometheus"`
+	QueueSize       int        `json:"queueSize"`
+	MaxReportBytes  int        `json:"maxReportBytes"`
+	DeliveryTimeout Duration   `json:"deliveryTimeout"`
+}
+type Rancher struct {
+	ProxyCluster      string `json:"proxyCluster"`
+	ClusterID         string `json:"clusterID"`
+	ManagementCluster string `json:"managementCluster"`
+	ServerNamespace   string `json:"serverNamespace"`
+	ServerSelector    string `json:"serverSelector"`
+	AgentNamespace    string `json:"agentNamespace"`
+	AgentSelector     string `json:"agentSelector"`
+}
+type Diagnostics struct {
+	Namespace        string             `json:"namespace"`
+	PodSelector      string             `json:"podSelector"`
+	Container        string             `json:"container"`
+	CommandTimeout   Duration           `json:"commandTimeout"`
+	CheckWorkers     int                `json:"checkWorkers"`
+	MaxOutputBytes   int                `json:"maxOutputBytes"`
+	MaxResponseBytes int64              `json:"maxResponseBytes"`
+	Rancher          map[string]Rancher `json:"rancher"`
 }
 type Parsing struct {
 	MaxStreams  int      `json:"maxStreams"`
@@ -47,6 +89,9 @@ type Parsing struct {
 	IdleTimeout Duration `json:"idleTimeout"`
 }
 type Controller struct {
+	MaxIncidents         int      `json:"maxIncidents"`
+	MaxObservations      int      `json:"maxObservations"`
+	MaxEvidenceBytes     int      `json:"maxEvidenceBytes"`
 	Workers              int      `json:"workers"`
 	QueueSize            int      `json:"queueSize"`
 	InvestigationTimeout Duration `json:"investigationTimeout"`
@@ -83,10 +128,12 @@ type Watcher struct {
 
 func Defaults() Config {
 	return Config{
-		Parsing:    Parsing{1000, 65536, 64, Duration(2 * time.Second)},
-		Controller: Controller{10, 1000, Duration(time.Minute), Duration(time.Minute), Duration(30 * time.Minute)},
-		Clusters:   Clusters{RescanInterval: Duration(10 * time.Minute)},
-		Watcher:    Watcher{Duration(30 * time.Second), Duration(time.Second), Duration(30 * time.Second), 100, 64 * 1024, 4096, 100},
+		Reporting:   Reporting{JSON: Toggle{true}, Prometheus: Prometheus{true, "127.0.0.1:9090"}, QueueSize: 64, MaxReportBytes: 65536, DeliveryTimeout: Duration(10 * time.Second)},
+		Diagnostics: Diagnostics{Namespace: "cd-snoop", PodSelector: "app=cd-snoop-network-tools", Container: "network-tools", CommandTimeout: Duration(20 * time.Second), CheckWorkers: 4, MaxOutputBytes: 16384, MaxResponseBytes: 32 * 1024 * 1024},
+		Parsing:     Parsing{1000, 65536, 64, Duration(2 * time.Second)},
+		Controller:  Controller{Workers: 10, QueueSize: 1000, InvestigationTimeout: Duration(time.Minute), CorrelationWindow: Duration(time.Minute), IncidentRetention: Duration(30 * time.Minute), MaxIncidents: 1000, MaxObservations: 128, MaxEvidenceBytes: 65536},
+		Clusters:    Clusters{RescanInterval: Duration(10 * time.Minute)},
+		Watcher:     Watcher{Duration(30 * time.Second), Duration(time.Second), Duration(30 * time.Second), 100, 64 * 1024, 4096, 100},
 	}
 }
 func Load(path string) (Config, error) {
@@ -136,8 +183,40 @@ func (c Config) Validate() error {
 	if c.Clusters.KubeconfigDirectory == "" || c.Clusters.RescanInterval <= 0 {
 		return fmt.Errorf("clusters requires kubeconfigDirectory and positive rescanInterval")
 	}
+	if c.Controller.MaxIncidents <= 0 || c.Controller.MaxObservations <= 0 || c.Controller.MaxEvidenceBytes <= 0 {
+		return fmt.Errorf("incident limits must be positive")
+	}
 	if c.Controller.Workers <= 0 || c.Controller.QueueSize <= 0 || c.Controller.InvestigationTimeout <= 0 || c.Controller.CorrelationWindow <= 0 || c.Controller.IncidentRetention <= 0 {
 		return fmt.Errorf("controller limits must be positive")
+	}
+	report := c.Reporting
+	if report.QueueSize < 1 || report.MaxReportBytes < 1024 || report.MaxReportBytes > 1024*1024 || report.DeliveryTimeout <= 0 {
+		return fmt.Errorf("invalid reporting limits")
+	}
+	if report.Slack.Enabled && report.Slack.WebhookFile == "" {
+		return fmt.Errorf("Slack requires a Secret-mounted webhookFile")
+	}
+	if report.Prometheus.Enabled {
+		if _, _, err := net.SplitHostPort(report.Prometheus.ListenAddress); err != nil {
+			return fmt.Errorf("invalid metrics listenAddress")
+		}
+	}
+	d := c.Diagnostics
+	if d.Namespace == "" || d.PodSelector == "" || d.Container == "" || d.CommandTimeout <= 0 || d.CheckWorkers < 1 || d.CheckWorkers > 16 || d.MaxOutputBytes < 1024 || d.MaxOutputBytes > 1024*1024 || d.MaxResponseBytes < 1 || d.MaxResponseBytes > 256*1024*1024 {
+		return fmt.Errorf("invalid diagnostics limits")
+	}
+	if _, err := labels.Parse(d.PodSelector); err != nil {
+		return fmt.Errorf("invalid diagnostic pod selector")
+	}
+	for target, r := range d.Rancher {
+		if target == "" || r.ProxyCluster == "" || !regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]*$`).MatchString(r.ClusterID) || r.ManagementCluster == "" || r.ServerNamespace == "" || r.AgentNamespace == "" || r.ServerSelector == "" || r.AgentSelector == "" {
+			return fmt.Errorf("invalid Rancher topology")
+		}
+		for _, selector := range []string{r.ServerSelector, r.AgentSelector} {
+			if _, err := labels.Parse(selector); err != nil {
+				return fmt.Errorf("invalid Rancher selector")
+			}
+		}
 	}
 	p := c.Parsing
 	if p.MaxStreams <= 0 || p.MaxBytes < 1024 || p.MaxBytes > 1024*1024 || p.MaxLines <= 0 || p.IdleTimeout <= 0 {

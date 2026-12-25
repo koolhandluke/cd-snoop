@@ -51,3 +51,16 @@ make e2e owns setup → build/load → deploy → readiness → scenarios → ar
 Real Argo CD, Spinnaker and Rancher validate actual log formats, discovery behavior and topology without changing pipeline stages or applications. AWS EKS validation is required before AWS production rollout for ENA counters and real infrastructure behavior. KIND cannot prove cloud allowance diagnosis or real agent tunnel behavior.
 
 No tests were executed during handoff creation; this document specifies implementation acceptance.
+
+
+## Implemented KIND acceptance harness — December 15, 2026
+
+The harness is now implemented in `test/kind/suite.py`, with the test-only Go TLS fault proxy in `test/kind/fixture`, and bounded profiles in `test/kind/faults/profiles.json`. See `test/kind/README.md` for each scenario's exact observable assertion, credential/artifact handling and topology limits.
+
+All E2E-01–22 passed in completed fresh-lifecycle run `1216030453-0095d9`. JUnit reports 22 tests, 0 failures; scenario runtime 407.1 seconds. This includes successful real collector exec and probes against both real KIND APIs, plus physical tc/netem drops/delay/bandwidth in the isolated fixture namespace. Native host: Docker Desktop Linux arm64; pinned KIND 0.27.0, node Kubernetes 1.32.2. The existing integration workflow runs this same full lifecycle with all cases enabled.
+
+The fixture is copied as a binary into a tools-image test pod rather than added to a product image or a third maintained image. Only that test pod has NET_ADMIN; it has no host networking or host mounts. Proxy path outages leave both real control planes healthy. Four canonical registry entries exercise the queue across the two physical APIs; this is not four physical clusters. Unauthorized shell payload/unknown workflow is rejected before exec, and the production command catalog rejection test is also an explicit integration-job prerequisite.
+
+Saved artifacts: `.cache/kind/artifacts/1216030453-0095d9/results.json`, `junit.xml`, per-case redacted controller reports/pod metadata and fault counters. Actual packet drops and faulted-channel OpenAPI payload reads were checked; healthy TCP recovery under loss is permitted rather than forcing a false diagnosis. Default cleanup removes owned clusters and generated credentials, and never changes the default kubecontext. Cleanup-on-failure and ownership checks have additional local harness tests.
+
+Go unit/race/build/lint/config/chart checks, fixture HTTP/1-upgrade and existing-stream disconnect regressions, seven harness safety/lifecycle tests, workflow actionlint and diff checks also pass. Updated remote Actions have not run because no commit/push was made. Real-platform, AWS/ENA and production acceptance remain pending.

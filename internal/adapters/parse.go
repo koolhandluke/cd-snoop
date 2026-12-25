@@ -15,6 +15,7 @@ type Frame struct {
 
 var fields = regexp.MustCompile(`([A-Za-z][A-Za-z0-9_.-]*)=("(?:[^"\\]|\\.)*"|[^\s]+)`)
 var level = regexp.MustCompile(`(?i)(?:^|\s)(TRACE|DEBUG|INFO|WARN|WARNING|ERROR|FATAL|PANIC)(?:\s|:|$)`)
+var accountText = regexp.MustCompile(`(?i)\bfor account ([A-Za-z0-9_.-]+):`)
 var java = regexp.MustCompile(`^(?:[a-zA-Z_$][\w$]*\.)+[\w$]*(?:Exception|Error)(?::|$)`)
 
 // Parse supports JSON and logfmt for both platforms, plus timestamp/level Java
@@ -68,7 +69,12 @@ func Parse(platform, message string) Frame {
 	if len(obj) > 0 || values["level"] != "" {
 		f.Continuation = false
 	}
-	f.TargetAlias = first(values, "account", "cluster", "clusterid", "cluster_id", "destination.name")
+	f.TargetAlias = first(values, "account", "accountname", "cluster", "clusterid", "cluster_id", "destination.name")
+	if f.TargetAlias == "" && platform == "spinnaker" {
+		if m := accountText.FindStringSubmatch(message); len(m) > 1 {
+			f.TargetAlias = m[1]
+		}
+	}
 	f.TargetEndpoint = first(values, "server", "destination.server", "destinationserver", "endpoint", "url")
 	f.Application = first(values, "application", "app")
 	f.ExecutionID = first(values, "executionid", "execution_id", "execution")

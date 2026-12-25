@@ -1,23 +1,66 @@
 name: CI
-
 on:
   push:
     branches: [main]
   pull_request:
     branches: [main]
-
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
-
-      - name: Lint
-        run: make lint
-
-      - name: Test
+      - name: Lint, build and validate configuration
+        run: make lint build check-config
+      - name: Test with race detector
         run: make test-race
+      - uses: azure/setup-helm@v4.3.1
+        with:
+          version: v3.17.3
+      - name: Chart dependencies
+        run: python3 -m pip install PyYAML==6.0.3
+      - name: Validate all Helm modes
+        run: make chart-test
+  images:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      matrix:
+        component: [controller, network-tools]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build controller
+        if: matrix.component == 'controller'
+        run: docker build -t cd-snoop:test .
+      - name: Build network tools
+        if: matrix.component == 'network-tools'
+        run: docker build -f images/network-tools/Dockerfile -t cd-snoop:test .
+      - name: Controller smoke test
+        if: matrix.component == 'controller'
+        run: docker run --rm -v "$PWD/config:/config:ro" cd-snoop:test -config /config/cd-snoop.yaml -check-config
+      - name: Tool smoke test
+        if: matrix.component == 'network-tools'
+        run: docker run --rm --entrypoint /usr/local/bin/test-tools cd-snoop:test
+      - name: Verify non-root runtime
+        run: test "$(docker image inspect -f '{{.Config.User}}' cd-snoop:test)" = '10001:10001'
+      - uses: anchore/sbom-action@v0
+        with:
+          image: cd-snoop:test
+          format: spdx-json
+          output-file: sbom-${{ matrix.component }}.spdx.json
+          artifact-name: sbom-${{ matrix.component }}
+          upload-artifact: true
+      - uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: cd-snoop:test
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: '1'

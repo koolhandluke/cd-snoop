@@ -1,0 +1,11 @@
+.git
+.cache
+bin
+.env
+.env.*
+**/*.kubeconfig
+**/*.key
+**/*.pem
+**/kubeconfigs
+node_modules
+.DS_Store

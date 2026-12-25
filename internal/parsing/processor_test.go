@@ -174,3 +174,12 @@ func TestAmbiguousIdentityAndRuleIsolation(t *testing.T) {
 		t.Fatal("ambiguous attribution or colliding rule IDs")
 	}
 }
+
+func TestEndpointBaseAlias(t *testing.T) {
+	var got []models.ParsedEvent
+	p := New(config.Defaults().Parsing, rule(), func(s string) (string, bool) { return "target", s == "https://api.invalid:6443" }, func(e models.ParsedEvent) { got = append(got, e) }, nil)
+	p.Push(context.Background(), record("argocd", "p", `level=error msg="GET https://api.invalid:6443/openapi/v2 timeout"`))
+	if len(got) != 1 || got[0].TargetCluster != "target" {
+		t.Fatal("API path did not resolve to base endpoint alias")
+	}
+}

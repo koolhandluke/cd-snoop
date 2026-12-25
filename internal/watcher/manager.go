@@ -18,6 +18,7 @@ type runningSource struct {
 // Manager reconciles sources against registry additions, removals and rotations.
 // Each source owns its retry loop; one inaccessible cluster cannot block others.
 type Manager struct {
+	OnNotice func(string)
 	Registry *cluster.Registry
 	Sources  []config.Source
 	Limits   config.Watcher
@@ -61,7 +62,7 @@ func (m Manager) Run(ctx context.Context) {
 				defer close(done)
 				delay := m.Limits.RetryMin.Value()
 				for sourceCtx.Err() == nil {
-					err := (Source{Config: source, Limits: m.Limits, Entry: entry, Open: m.Open, Sink: m.Sink, Logger: m.Logger}).Run(sourceCtx)
+					err := (Source{Config: source, Limits: m.Limits, Entry: entry, Open: m.Open, Sink: m.Sink, Logger: m.Logger, OnNotice: m.OnNotice}).Run(sourceCtx)
 					if sourceCtx.Err() != nil {
 						return
 					}

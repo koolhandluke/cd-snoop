@@ -1,0 +1,42 @@
+{{- if ne .Values.mode "controller" }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "cd-snoop.fullname" . }}-network-tools
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "cd-snoop.labels" . | nindent 4 }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: cd-snoop-network-tools
+      app.kubernetes.io/instance: {{ .Release.Name }}
+  template:
+    metadata:
+      labels:
+        app: cd-snoop-network-tools
+        app.kubernetes.io/name: cd-snoop-network-tools
+        app.kubernetes.io/instance: {{ .Release.Name }}
+        app.kubernetes.io/component: collector
+    spec:
+      automountServiceAccountToken: false
+      securityContext: {runAsNonRoot: true, runAsUser: 10001, runAsGroup: 10001, seccompProfile: {type: RuntimeDefault}}
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: network-tools
+          image: {{ include "cd-snoop.image" .Values.collector.image | quote }}
+          imagePullPolicy: {{ .Values.collector.image.pullPolicy }}
+          securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
+          readinessProbe: {exec: {command: ["/bin/true"]}}
+          livenessProbe: {exec: {command: ["/bin/true"]}}
+          resources:
+            {{- toYaml .Values.collector.resources | nindent 12 }}
+          volumeMounts: [{name: tmp, mountPath: /tmp}]
+      volumes:
+        - name: tmp
+          emptyDir: {sizeLimit: 16Mi}
+{{- end }}

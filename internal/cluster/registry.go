@@ -29,6 +29,7 @@ type Entry struct {
 type Factory func(*rest.Config) (kubernetes.Interface, error)
 type Registry struct {
 	scanMu   sync.Mutex
+	configs  map[string]*rest.Config
 	mu       sync.RWMutex
 	entries  map[string]Entry
 	aliases  map[string]string
@@ -47,7 +48,7 @@ func New(settings config.Clusters, factory Factory) *Registry {
 		identities[id] = v
 	}
 	settings.Identities = identities
-	return &Registry{settings: settings, factory: factory, entries: map[string]Entry{}, aliases: map[string]string{}}
+	return &Registry{settings: settings, factory: factory, configs: map[string]*rest.Config{}, entries: map[string]Entry{}, aliases: map[string]string{}}
 }
 func (r *Registry) Snapshot() map[string]Entry {
 	r.mu.RLock()
@@ -80,6 +81,7 @@ func (r *Registry) Rescan() error {
 		return fmt.Errorf("cannot read kubeconfig directory")
 	}
 	old := r.Snapshot()
+	configs := map[string]*rest.Config{}
 	next := map[string]Entry{}
 	aliases := map[string]string{}
 	for _, f := range files {
@@ -105,6 +107,9 @@ func (r *Registry) Rescan() error {
 		rev := sha256.Sum256(data)
 		if e, ok := old[id]; ok && e.Revision == rev {
 			next[id] = e
+			r.mu.RLock()
+			configs[id] = r.configs[id]
+			r.mu.RUnlock()
 			continue
 		}
 		raw, err := clientcmd.Load(data)
@@ -143,6 +148,7 @@ func (r *Registry) Rescan() error {
 		if err != nil {
 			return fmt.Errorf("cannot construct Kubernetes client")
 		}
+		configs[id] = rest.CopyConfig(rc)
 		next[id] = Entry{ID: id, Revision: rev, Client: client, Endpoint: rc.Host, IndependentAccess: independent}
 	}
 	for id := range next {
@@ -161,6 +167,7 @@ func (r *Registry) Rescan() error {
 	}
 	r.mu.Lock()
 	r.entries = next
+	r.configs = configs
 	r.aliases = aliases
 	r.mu.Unlock()
 	return nil
@@ -180,4 +187,20 @@ func (r *Registry) Run(ctx context.Context, logger *slog.Logger) {
 			}
 		}
 	}
+}
+
+// Connection returns a private copy for authenticated probes and pods/exec. Never
+// log this value. Secret-bearing configs stay outside public registry snapshots.
+func (r *Registry) Connection(id string) (*rest.Config, bool) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	c, ok := r.configs[id]
+	if !ok {
+		return nil, false
+	}
+	n := rest.CopyConfig(c)
+	n.CAData = append([]byte(nil), c.CAData...)
+	n.CertData = append([]byte(nil), c.CertData...)
+	n.KeyData = append([]byte(nil), c.KeyData...)
+	return n, true
 }

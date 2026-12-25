@@ -25,3 +25,18 @@ func TestFormatsAndContinuationBoundaries(t *testing.T) {
 		})
 	}
 }
+
+func TestLocalSourceInformedFields(t *testing.T) {
+	argo := Parse("argocd", `time="2026-12-13T12:00:00Z" level=error msg="Failed to get application from informer index" application=demo app-namespace=argocd project=default error="unexpected EOF"`)
+	if argo.Application != "demo" || argo.Level != "error" {
+		t.Fatal("Argo application context lost")
+	}
+	spin := Parse("spinnaker", "2026-12-13 12:00:00.000 WARN Error fetching metrics for account test-account: i/o timeout")
+	if spin.TargetAlias != "test-account" || spin.Level != "warn" {
+		t.Fatalf("Clouddriver account context lost: %+v", spin)
+	}
+	spin = Parse("spinnaker", `{"level":"ERROR","message":"failed","accountName":"test-account"}`)
+	if spin.TargetAlias != "test-account" {
+		t.Fatal("JSON accountName missing")
+	}
+}

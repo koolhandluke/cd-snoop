@@ -73,3 +73,23 @@ func TestExternalRulesAndValidation(t *testing.T) {
 		}
 	}
 }
+
+func TestDiagnosticSettingsValidation(t *testing.T) {
+	c := Defaults()
+	c.Clusters.KubeconfigDirectory = "/secrets"
+	c.Sources = []Source{{Name: "cd", Cluster: "source", Namespace: "cd", Selector: "app=cd", Parser: "argocd"}}
+	c.Diagnostics.CheckWorkers = 0
+	if c.Validate() == nil {
+		t.Fatal("zero diagnostic workers accepted")
+	}
+	c.Diagnostics = Defaults().Diagnostics
+	c.Diagnostics.PodSelector = "app in ("
+	if c.Validate() == nil {
+		t.Fatal("invalid collector selector accepted")
+	}
+	c.Diagnostics = Defaults().Diagnostics
+	c.Diagnostics.Rancher = map[string]Rancher{"target": {ProxyCluster: "proxy", ClusterID: "../bad", ManagementCluster: "source", ServerNamespace: "cattle-system", ServerSelector: "app=rancher", AgentNamespace: "cattle-system", AgentSelector: "app=agent"}}
+	if c.Validate() == nil {
+		t.Fatal("invalid Rancher path identity accepted")
+	}
+}

@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What This Is
 
-**cd-snoop** is a Kubernetes-native diagnostics tool that monitors Spinnaker and Argo CD deployments. It discovers pods matching configured selectors across multiple clusters, tails their logs, and ingests diagnostic events with bounded resource usage. The current increment establishes ingestion infrastructure; incident detection and correlation are future work.
+**cd-snoop** is a Kubernetes-native diagnostics tool that monitors Spinnaker and Argo CD deployments. It discovers pods matching configured selectors across multiple clusters, tails their logs, and ingests diagnostic events with bounded resource usage. The implementation now includes parsers/YAML matching, in-memory incident correlation, deterministic diagnostics, JSON/optional Slack reporting and Prometheus. Dockerfiles and three-mode Helm packaging are present; successful image builds and the expanded KIND checks remain acceptance work. See README.md and specs/IMPLEMENTATION.md for current status.
 
 ## Commands
 
@@ -42,7 +42,7 @@ Data flows through these layers in order:
 
 **Stream** (`internal/watcher/stream.go`) — long-lived, reconnecting log stream for one container. Implements deduplication (replay from last seen timestamp-second on reconnect, up to `replayLimit`) and enforces `maxLineBytes`.
 
-**Sink** — consumes `LogRecord`s. Currently just counts them and emits the total every 30s.
+**Sink** — sends records through parsing and YAML matching into the incident scheduler. Terminal snapshots go to independent bounded JSON/Slack queues; Prometheus exposes finite-cardinality counters and state gauges.
 
 **Models** (`internal/models/log.go`) — `LogRecord` (sensitive raw log line, cluster/namespace/pod/container/timestamp) and `DiagnosticEvent` (redacted output for future incident detection). Raw log messages are never written to any logger.
 
@@ -52,14 +52,16 @@ Data flows through these layers in order:
 
 ## Configuration Schema
 
-`config/cd-snoop.yaml` has two top-level sections:
+`config/cd-snoop.yaml` is the full runtime example. The following is a partial excerpt (including foundation sections only):
 
 ```yaml
 clusters:
   kubeconfigDirectory: /path/to/kubeconfigs   # one file per cluster
   rescanInterval: 30s
   identities:
-    prod-us: [spinnaker-prod, argo-prod]       # canonical-id: [aliases...]
+    prod-us:
+      aliases: [spinnaker-prod, argo-prod]
+      independentAccess: true
 
 sources:
   - cluster: spinnaker-prod                   # alias or canonical ID

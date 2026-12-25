@@ -35,3 +35,22 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{- default "default" .Values.serviceAccount.name }}
 {{- end }}
 {{- end }}
+
+{{- define "cd-snoop.image" -}}
+{{- if .digest -}}
+{{- if not (regexMatch "^sha256:[a-f0-9]{64}$" .digest) }}{{ fail "image digest must be sha256 plus 64 lowercase hex characters" }}{{ end -}}
+{{- printf "%s@%s" .repository .digest -}}
+{{- else -}}
+{{- printf "%s:%s" .repository .tag -}}
+{{- end -}}
+{{- end -}}
+
+{{- define "cd-snoop.subjects" -}}
+{{- if .Values.rbac.subjects }}
+{{ toYaml .Values.rbac.subjects }}
+{{- else }}
+- kind: ServiceAccount
+  name: {{ include "cd-snoop.serviceAccountName" . }}
+  namespace: {{ .Release.Namespace }}
+{{- end }}
+{{- end }}

@@ -1,0 +1,64 @@
+{{- if .Values.rbac.create }}
+{{- $root := . }}
+{{- $base := include "cd-snoop.fullname" . }}
+{{- $bind := or (ne .Values.mode "collector") .Values.rbac.subjects }}
+{{- $namespaces := concat .Values.rbac.sourceNamespaces .Values.rbac.evidenceNamespaces | uniq }}
+{{- range $ns := $namespaces }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: {name: {{ $base }}-logs, namespace: {{ $ns | quote }}}
+rules:
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: [get, list, watch]
+  - apiGroups: [""]
+    resources: [pods/log]
+    verbs: [get]
+{{- if $bind }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: {{ $base }}-logs, namespace: {{ $ns | quote }}}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: {{ $base }}-logs}
+subjects:
+  {{- include "cd-snoop.subjects" $root | nindent 2 }}
+{{- end }}
+{{- end }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: {name: {{ $base }}-diagnostics, namespace: {{ default .Release.Namespace .Values.diagnostics.namespace | quote }}}
+rules:
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: [get, list]
+  - apiGroups: [""]
+    resources: [pods/exec]
+    verbs: [create]
+{{- if $bind }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: {{ $base }}-diagnostics, namespace: {{ default .Release.Namespace .Values.diagnostics.namespace | quote }}}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: {{ $base }}-diagnostics}
+subjects:
+  {{- include "cd-snoop.subjects" . | nindent 2 }}
+{{- end }}
+{{- if and .Values.rbac.apiProbes $bind }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata: {name: {{ .Release.Namespace }}-{{ $base }}-api}
+rules:
+  - nonResourceURLs: [/version, /readyz, /openapi/v2, /openapi/v3]
+    verbs: [get]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata: {name: {{ .Release.Namespace }}-{{ $base }}-api}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: {{ .Release.Namespace }}-{{ $base }}-api}
+subjects:
+  {{- include "cd-snoop.subjects" . | nindent 2 }}
+{{- end }}
+{{- end }}

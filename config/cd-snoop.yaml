@@ -35,3 +35,48 @@ parsing:
   maxBytes: 65536
   maxLines: 64
   idleTimeout: 2s
+
+# Leading-edge incident aggregation and bounded scheduling.
+controller:
+  workers: 10
+  queueSize: 1000
+  investigationTimeout: 60s
+  correlationWindow: 60s
+  incidentRetention: 30m
+  maxIncidents: 1000
+  maxObservations: 128
+  maxEvidenceBytes: 65536
+
+# Collectors must already exist in each relevant cluster.
+diagnostics:
+  namespace: cd-snoop
+  podSelector: app=cd-snoop-network-tools
+  container: network-tools
+  commandTimeout: 20s
+  checkWorkers: 4
+  maxOutputBytes: 16384
+  maxResponseBytes: 33554432
+  # Optional trusted Rancher topology; keys are canonical downstream IDs.
+  # rancher:
+  #   target:
+  #     proxyCluster: target-via-rancher
+  #     clusterID: c-example
+  #     managementCluster: cd-management
+  #     serverNamespace: cattle-system
+  #     serverSelector: app=rancher
+  #     agentNamespace: cattle-system
+  #     agentSelector: app=cattle-cluster-agent
+
+reporting:
+  json:
+    enabled: true
+  slack:
+    enabled: false
+    # Mount the existing webhook Secret as this file before enabling.
+    webhookFile: /etc/cd-snoop/reporting/webhook
+  prometheus:
+    enabled: true
+    listenAddress: 127.0.0.1:9090
+  queueSize: 64
+  maxReportBytes: 65536
+  deliveryTimeout: 10s

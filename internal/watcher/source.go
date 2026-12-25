@@ -20,12 +20,13 @@ import (
 )
 
 type Source struct {
-	Config config.Source
-	Limits config.Watcher
-	Entry  cluster.Entry
-	Open   OpenLogs
-	Sink   Sink
-	Logger *slog.Logger
+	OnNotice func(string)
+	Config   config.Source
+	Limits   config.Watcher
+	Entry    cluster.Entry
+	Open     OpenLogs
+	Sink     Sink
+	Logger   *slog.Logger
 }
 type activeStream struct {
 	cancel context.CancelFunc
@@ -127,6 +128,9 @@ func (s Source) Run(ctx context.Context) error {
 			go func() {
 				defer close(done)
 				tail(streamCtx, s.Entry.Client, base, s.Limits, s.Open, s.Sink, func(state string) {
+					if s.OnNotice != nil {
+						s.OnNotice(state)
+					}
 					if state == "oversize_line_discarded" || state == "invalid_timestamp_discarded" || state == "replay_capacity_exceeded" || state == "stream_reconnecting" {
 						s.Logger.Warn(state, "source", s.Config.Name, "pod", base.Pod, "container", base.Container)
 					} else {

@@ -1,0 +1,16 @@
+kubeconfigs:
+  secretName: test-kubeconfigs
+sources:
+  - name: argocd
+    cluster: target
+    namespace: argocd
+    selector: app=argocd
+    parser: argocd
+rules:
+  - name: openapi
+    category: network-connectivity
+    workflow: cluster-connectivity
+    matchAll: [/openapi/]
+    matchAny: [timeout]
+rbac:
+  sourceNamespaces: [argocd]

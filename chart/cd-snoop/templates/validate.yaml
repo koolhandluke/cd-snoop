@@ -1,0 +1,10 @@
+{{- if not (has .Values.mode (list "controller" "collector" "combined")) }}{{ fail "mode must be controller, collector or combined" }}{{ end }}
+{{- if ne .Values.mode "collector" }}
+{{- if and (not .Values.serviceAccount.create) (not .Values.serviceAccount.name) }}{{ fail "existing serviceAccount.name must be explicit" }}{{ end }}
+{{- if not .Values.sources }}{{ fail "controller requires at least one source" }}{{ end }}
+{{- if not .Values.kubeconfigs.secretName }}{{ fail "controller requires kubeconfigs.secretName" }}{{ end }}
+{{- if and .Values.reporting.slack.enabled (not .Values.slackSecret.name) }}{{ fail "Slack requires slackSecret.name" }}{{ end }}
+{{- if and .Values.requireImageDigests (not .Values.image.digest) }}{{ fail "controller image digest is required" }}{{ end }}
+{{- end }}
+{{- if and (ne .Values.mode "controller") .Values.requireImageDigests (not .Values.collector.image.digest) }}{{ fail "collector image digest is required" }}{{ end }}
+{{- if and (ne .Values.mode "collector") .Values.reporting.prometheus.enabled (ne .Values.reporting.prometheus.listenAddress "0.0.0.0:9090") }}{{ fail "chart metrics listenAddress must be 0.0.0.0:9090" }}{{ end }}

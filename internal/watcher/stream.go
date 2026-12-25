@@ -145,6 +145,7 @@ func tail(ctx context.Context, client kubernetes.Interface, base models.LogRecor
 			delivered, err = checkpoint.consume(ctx, body, base, w, sink, notice)
 			stop()
 			_ = body.Close()
+			notice("stream_closed")
 		}
 		if ctx.Err() != nil {
 			return

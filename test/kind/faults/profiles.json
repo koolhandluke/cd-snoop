@@ -1,0 +1,6 @@
+{
+  "packet-loss-5": {"loss": 5},
+  "packet-loss-10": {"loss": 10},
+  "latency-jitter": {"delayMS": 500, "jitterMS": 100},
+  "optional-bandwidth": {"rateKbit": 1024}
+}
