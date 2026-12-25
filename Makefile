@@ -15,7 +15,7 @@ check-config:
 docker-build: controller-image
 
 TOOLS_IMAGE ?= cd-snoop-network-tools:dev
-GO_BASE ?= golang:1.25-alpine
+GO_BASE ?= golang:1.27.5-alpine
 RUNTIME_BASE ?= alpine:3.23
 TOOLS_BASE ?= alpine:3.23
 .PHONY: images controller-image tools-image chart-test

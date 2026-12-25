@@ -1,5 +1,5 @@
 # Development defaults; releases require approved digest-pinned overrides.
-ARG GO_BASE=golang:1.25-alpine
+ARG GO_BASE=golang:1.27.5-alpine
 ARG RUNTIME_BASE=alpine:3.23
 FROM ${GO_BASE} AS builder
 ARG TARGETOS=linux

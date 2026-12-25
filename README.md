@@ -10,7 +10,7 @@ The current implementation includes the Go project foundation, strict operationa
 
 ## Local validation
 
-Use Go 1.25.6 or newer. The initial Kubernetes dependency version matches the reviewed operator (client-go v0.31.0); this is a compatibility baseline, not a claim of current production dependency approval. The local module name is `cd-snoop` until the intended remote is confirmed.
+Use Go 1.27.5 or newer. The initial Kubernetes dependency version matches the reviewed operator (client-go v0.31.0); this is a compatibility baseline, not a claim of current production dependency approval. The local module name is `cd-snoop` until the intended remote is confirmed.
 
 ```sh
 make build
@@ -165,7 +165,7 @@ Exactly two product images are defined:
 make images IMAGE=cd-snoop:dev TOOLS_IMAGE=cd-snoop-network-tools:dev
 ```
 
-`docker-build` remains a backwards-compatible controller-only alias. Development defaults use upstream `golang:1.25-alpine` and `alpine:3.23`. Override `GO_BASE`, `RUNTIME_BASE`, and `TOOLS_BASE` with approved internal digest-pinned references. The runtime/tools bases must be Alpine-compatible; package mirror configuration is inherited from the chosen bases. No internal references were supplied for this increment. `.dockerignore` excludes caches, Git history and common credential files, and the controller copies only module/code directories.
+`docker-build` remains a backwards-compatible controller-only alias. Development defaults use upstream `golang:1.27.5-alpine` and `alpine:3.23`. Override `GO_BASE`, `RUNTIME_BASE`, and `TOOLS_BASE` with approved internal digest-pinned references. The runtime/tools bases must be Alpine-compatible; package mirror configuration is inherited from the chosen bases. No internal references were supplied for this increment. `.dockerignore` excludes caches, Git history and common credential files, and the controller copies only module/code directories.
 
 The image runs without root or elevated capabilities. Restricted collector security may prevent mtr/raw-socket/host tools; those checks report coverage gaps rather than silently requesting more privileges. The image includes future tools; the execution catalog still controls which can be invoked.
 
